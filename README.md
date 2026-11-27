@@ -3,6 +3,12 @@
 志賀町の特産品・観光スポット・文化をカードで集める Web ガチャアプリです。
 ビルド作業は不要で、この中身をそのまま GitHub にアップロードすれば公開できます。
 
+## 著作権と利用条件
+
+公式の SHIKA COLLECTION は https://shikatown.github.io/SHIKA_COLLECTION/ で公開しているものだけです。
+写真・動画・文章・イラスト・ロゴの無断転載・再利用はお断りします。
+くわしくは [LICENSE](LICENSE) をご覧ください。
+
 - 無料で運用（GitHub Pages のみ。サーバー・GAS・Firebase・有料APIなし）
 - 個人情報を集めない（アカウントなし、GPS座標は保存も送信もしない）
 - 利用状況の記録は Google アナリティクス（画面と操作の種類だけ。設定で止められる。docs/PRIVACY.md）
@@ -75,17 +81,20 @@ python -m http.server 8000
 
 ## カードのメンテナンス
 
-カードの元データは **`tools/SHIKA_COLLECTION_カード管理.xlsx`** です。
+カードの元データの Excel（`SHIKA_COLLECTION_カード管理.xlsx`）は、**公開リポジトリには置かず、担当者の手元で保管します**。
+ファイルの情報欄に作った人の名前などが残るためです。
 写真は Excel には貼らず、`assets/photos/` にファイルとして置きます
 （Excel に貼ると巨大になり、扱えなくなるため）。
 
-1. `tools/SHIKA_COLLECTION_カード管理.xlsx` を開いて直し、保存する
+1. 手元の Excel（`SHIKA_COLLECTION_カード管理.xlsx`）を開いて直し、保存する
 2. `tools/excel-to-json.html` をブラウザで開き、その Excel をドロップする
 3. 写真を差し替えたときだけ、「カード写真のフォルダ」で `assets/photos` を選ぶ
 4. 「cards.json を保存」→ `data/cards.json` に上書きする
 5. 写真を変えたときは「写真を書き出す」→ photos.zip を `assets/photos/` に展開する
    （中の `thumb/` フォルダも一緒に。一覧表示が軽くなります）
 6. `data/version.json` の `dataVersion` を新しい値にして、GitHub にアップロードする
+
+**Excel やほかの Office ファイルは、作った人の名前が情報欄に残るため、リポジトリに入れないでください。**
 
 ### 決まりごと
 
@@ -138,7 +147,7 @@ service-worker.js           オフライン対応（更新時は APP_VERSION を
 css/                        画面のスタイル
 js/                         アプリのプログラム
 data/cards.json             カードデータ（Excelから生成）
-tools/SHIKA_COLLECTION_カード管理.xlsx   カードの元データ（これを直す）
+（カードの元データの Excel は、公開リポジトリの外で保管）
 data/config.json            イベント・コイン・地図の設定
 data/version.json           バージョン情報
 assets/photos/              カードの写真 52枚（Excelから書き出したもの）
