@@ -5,3 +5,9 @@
 *.docx
 *.pptx
 ~$*
+
+# 説明書・運用の道具は公開しない（手元だけに残す）
+README.md
+docs/
+tools/
+assets/**/README.txt
