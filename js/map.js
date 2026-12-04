@@ -13,6 +13,7 @@ import { openViewer } from './card-3d.js';
 import { maybeCelebrateTitles } from './title-complete.js';
 import { trackEvent } from './analytics.js';
 import { showGuide } from './guide.js';
+import { APPROX_HINT_M, getGeoDevice, geoPermissionHint, showGeoGuide } from './geo-guide.js';
 
 /* 地図の絞り込み。モデルコースは、巡る順に並べたカード番号 */
 const MAP_FILTERS = [
@@ -550,9 +551,7 @@ export function renderMap(view, params) {
  * @returns {Promise<boolean>} 「もう一度試す」を押したら true
  */
 async function geoFailDialog(kind) {
-  const ua = navigator.userAgent;
-  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const isAndroid = /Android/.test(ua);
+  const { isIOS, isAndroid, androidBrowser, iosBrowser, isPWA } = getGeoDevice();
   const closeOnly = [{ label: '閉じる', value: false, primary: true }];
   const withRetry = [{ label: '閉じる', value: false }, { label: 'もう一度試す', value: true, primary: true }];
   const steps = (lines) => {
@@ -560,6 +559,18 @@ async function geoFailDialog(kind) {
     for (const t of lines) ol.append(el('li', { text: t }));
     return ol;
   };
+  const note = (text) => el('p', { class: 'geofail__note', text });
+  const settingsVariantNote = '※機種やOS・ブラウザのバージョンによって、項目の名前や場所が異なることがあります。見つからないときは、お使いの機種やブラウザの説明書・サポートページで「位置情報」の設定方法をご確認ください。';
+  const pwaWarning = () => el('p', { class: 'geofail__warn', text: '「データを削除して権限をリセット」は押さないでください。カードやコインなど、しかコレの遊びの記録が消えてしまいます。' });
+  const longPressNote = () => note('長押ししても「サイトの設定」が出ない機種では、Chrome を開き、右上の「︙」→「設定」→「サイトの設定」→「位置情報」から shikatown.github.io を選んで変えられます。');
+  const webviewMessage = 'LINE などのアプリの中で開いていると、位置情報が正しく使えないことがあります。画面のメニューから「ブラウザで開く」（Chrome で開く）を選んで、開き直してください。';
+  const webviewNote = () => note('アプリの中とブラウザでは、遊びのデータが別になります。設定のバックアップで移せます。');
+  const outdoorMessage = '屋外など、空が見える場所へ移動してから、もう一度お試しください。';
+  const iosBrowserMessage = 'iPhoneの「設定」→「アプリ」→ お使いのブラウザ（Chrome など）→「位置情報」で「このアプリの使用中」を選び、「正確な位置情報」をオンにしてください。';
+  const iosInappMessage = 'LINE などのアプリの中で開いていると、位置情報が正しく使えないことがあります。画面のメニューから「Safariで開く」（ブラウザで開く）を選んで、開き直してください。';
+  const iosInappNote = () => note('アプリの中とSafariでは、遊びのデータが別になります。設定のバックアップで移せます。');
+  const iosPwaNote = () => note('※iPhoneでホーム画面に追加したアプリでは、iOSの仕様により位置情報を利用できない場合があります。その場合は、Safariで開いてご利用ください（ホーム画面のアプリとSafariでは遊びのデータが別になります。設定のバックアップで移せます）。');
+  let guideRoute = null;
 
   let title;
   let body;
@@ -573,26 +584,46 @@ async function geoFailDialog(kind) {
     if (!window.isSecureContext) {
       body = ['安全な接続（https）で開いていないため、位置情報を使えません。https:// から始まるアドレスで開き直してください。'];
     } else if (isIOS) {
-      body = [
-        'このサイトに位置情報の利用が許可されていないため、現在地を確認できません。',
-        steps([
-          '「設定」アプリを開く',
-          '「プライバシーとセキュリティ」→「位置情報サービス」をオンにする',
-          '同じ画面の「Safari の Web サイト」を「使用中」または「確認」にする',
-        ]),
-        '変更したら、この画面に戻って「近くのスポットを探す」をもう一度押してください。',
-        el('p', { class: 'geofail__note', text: '※iPhoneでホーム画面に追加したアプリでは、iOSの仕様により位置情報を利用できない場合があります。その場合は、Safariで開いてご利用ください（ホーム画面のアプリとSafariでは遊びのデータが別になります。設定のバックアップで移せます）。' }),
-      ];
+      if (iosBrowser === 'ios-safari') {
+        guideRoute = 'ios-precise';
+        const lines = [
+          '「設定」アプリ→「プライバシーとセキュリティ」→「位置情報サービス」をオンにする',
+          '同じ画面の「Safariのウェブサイト」を押し、「次回または共有時に確認」か「このアプリの使用中」を選ぶ（「正確な位置情報」もオン）',
+        ];
+        if (!isPWA) lines.push('Safariに戻り、アドレスバーの左の「≡」→ メニューを下へ送って「ウェブサイトの設定…」→「位置情報」を「確認」か「許可」にする');
+        body = ['このサイトに位置情報の利用が許可されていないため、現在地を確認できません。', steps(lines)];
+        if (isPWA) {
+          body.push(iosPwaNote(), '変更したら、しかコレを開き直して「近くのスポットを探す」をもう一度押してください。');
+        } else {
+          body.push('変更したら、この画面に戻って「近くのスポットを探す」をもう一度押してください。',
+            note('古いiOSでは、アドレスバーの「ぁあ」から「Webサイトの設定」を開きます。'), iosPwaNote());
+        }
+      } else if (iosBrowser === 'ios-inapp') {
+        body = [iosInappMessage, iosInappNote(), outdoorMessage];
+      } else {
+        body = [iosBrowserMessage, outdoorMessage];
+      }
     } else if (isAndroid) {
-      body = [
-        'このサイトに位置情報の利用が許可されていないため、現在地を確認できません。',
-        steps([
-          'アドレスバーの左にあるアイコンをタップ',
-          '「権限」または「サイトの設定」→「位置情報」を「許可」にする',
+      body = ['このサイトに位置情報の利用が許可されていないため、現在地を確認できません。'];
+      if (androidBrowser === 'chrome') {
+        guideRoute = isPWA ? 'pwa' : 'web';
+        body.push(steps(isPWA ? [
+          'しかコレを閉じて、ホーム画面の「しかコレ」のアイコンを長く押す',
+          '出てきた「サイトの設定」→「位置情報」を押して、「正確な位置」を選ぶ',
           '端末の位置情報がオフなら、画面上から下へスワイプしてオンにする',
-        ]),
-        '変更したら、ページを開き直して「近くのスポットを探す」をもう一度押してください。',
-      ];
+        ] : [
+          '画面の右上の「︙」→「サイトの設定」→「権限」を押す',
+          '「位置情報」のスイッチをオンにして、「許可・正確」にする',
+          '端末の位置情報がオフなら、画面上から下へスワイプしてオンにする',
+        ]));
+        if (isPWA) body.push('変更したら、しかコレを開き直して「近くのスポットを探す」をもう一度押してください。', pwaWarning(), longPressNote());
+        else body.push('変更したら、ページを開き直して「近くのスポットを探す」をもう一度押してください。');
+      } else if (androidBrowser === 'webview') {
+        body.push(webviewMessage, webviewNote());
+      } else {
+        body.push('ブラウザのサイトの設定で、このサイトの位置情報を「許可」にしてください。',
+          '端末の位置情報がオフなら、画面上から下へスワイプしてオンにする');
+      }
     } else {
       body = [
         'このサイトに位置情報の利用が許可されていないため、現在地を確認できません。',
@@ -615,6 +646,64 @@ async function geoFailDialog(kind) {
         : `チェックインには約 ${geo.accuracyLimit()} m 以内の精度が必要です。`,
       '屋外など、空が見える場所へ移動してから、もう一度お試しください。',
     ];
+    if (!isIOS && isAndroid) {
+      if (androidBrowser === 'chrome') {
+        guideRoute = isPWA ? 'pwa' : 'web';
+        body.splice(1);
+        if (acc != null && acc >= APPROX_HINT_M) {
+          body.push('位置情報の許可で「おおよその位置」が選ばれている可能性があります。次の手順で「正確な位置」に切り替えてください。');
+        } else {
+          body.push(outdoorMessage, 'それでも直らないときは、位置情報の許可が「おおよその位置」になっていないか確かめてください。');
+        }
+        body.push(steps(isPWA ? [
+          'しかコレを閉じて、ホーム画面の「しかコレ」のアイコンを長く押す',
+          '出てきた「サイトの設定」を押す',
+          '「位置情報」を押して「正確な位置」を選ぶ',
+          'しかコレを開き直して「近くのスポットを探す」をもう一度押す',
+        ] : [
+          '画面の右上の「︙」→「サイトの設定」→「権限」を押す',
+          '「位置情報」の文字のところを押して「許可・正確」にする',
+          '画面を閉じて「近くのスポットを探す」をもう一度押す',
+        ]));
+        if (isPWA) {
+          body.push(pwaWarning(),
+            note('「位置情報」が見つからないときや切り替えられないとき（はじめに「今回のみ許可」を選んだとき）は、しかコレを閉じ、最近使ったアプリの一覧からも消してから開き直してください。確認が出たら「正確な位置」を選んで「サイトへのアクセス時は許可」を押してください。'),
+            longPressNote());
+        } else {
+          body.push(note('「位置情報」を押しても切り替わらないとき（はじめに「今回のみ許可」を選んだとき）は、同じ画面の「権限をリセット」を押してから「近くのスポットを探す」を押し、確認が出たら「正確な位置」を選んで「サイトへのアクセス時は許可」を押してください。'));
+        }
+        if (isPWA || (acc != null && acc >= APPROX_HINT_M)) body.push(note('それでも直らないときは、屋外の空が見える場所でお試しください。端末の「設定」→「アプリ」→「Chrome」→「権限」→「位置情報」で「正確な位置情報を使用」がオンになっているかも確かめてください。'));
+      } else if (androidBrowser === 'webview') {
+        body.splice(1, 1, webviewMessage, webviewNote(), outdoorMessage);
+      } else {
+        body.splice(1, 0, 'ブラウザのサイトの設定で、このサイトの位置情報が「おおよそ」ではなく「正確」になっているか確かめてください。');
+      }
+    } else if (isIOS) {
+      body.splice(1);
+      if (iosBrowser === 'ios-safari') {
+        guideRoute = 'ios-precise';
+        const approximate = acc != null && acc >= APPROX_HINT_M;
+        if (approximate) {
+          body.push('iPhoneの設定で「正確な位置情報」がオフになっている可能性があります。次の手順でオンにしてください。');
+        } else {
+          body.push(outdoorMessage, 'それでも直らないときは、iPhoneの設定で「正確な位置情報」がオフになっていないか確かめてください。');
+        }
+        body.push(steps([
+          '「設定」アプリを開き、「プライバシーとセキュリティ」→「位置情報サービス」を押す',
+          '一覧の「Safariのウェブサイト」を押す',
+          '「正確な位置情報」をオンにする',
+          'しかコレに戻って「近くのスポットを探す」をもう一度押す',
+        ]));
+        if (isPWA) body.push(note('ホーム画面に追加したしかコレも、この「Safariのウェブサイト」の設定に従います。'));
+        if (approximate) body.push(note('それでも直らないときは、屋外の空が見える場所でお試しください。'));
+      } else if (iosBrowser === 'ios-inapp') {
+        body.push(iosInappMessage, iosInappNote(), outdoorMessage);
+      } else {
+        body.push(iosBrowserMessage, outdoorMessage);
+      }
+    } else if (!isIOS) {
+      body.push('パソコンは GPS がないため、精度が足りないことがあります。スマートフォンでお試しください。');
+    }
   } else {
     // 時間切れと、理由の分からない失敗
     title = '時間内に現在地を確認できませんでした';
@@ -623,7 +712,25 @@ async function geoFailDialog(kind) {
       '少し待ってから、もう一度お試しください。',
     ];
   }
-  return !!(await dialog({ title, body, actions }));
+  // 設定を案内する本文の末尾にだけ、機種・バージョンによる違いを補足する。
+  const hasSettingsGuide = isIOS
+    ? iosBrowser === 'ios-safari' || iosBrowser === 'ios-otherbrowser'
+    : isAndroid
+      ? androidBrowser === 'chrome' || androidBrowser === 'other'
+      : kind === 'denied';
+  if (window.isSecureContext && (kind === 'denied' || kind === 'inaccurate') && hasSettingsGuide) {
+    body.push(note(settingsVariantNote));
+  }
+  if (guideRoute) {
+    actions = [{ label: '閉じる', value: false }, { label: '画面で見る', value: 'guide', primary: kind === 'denied' }];
+    if (kind === 'inaccurate') actions.push({ label: 'もう一度試す', value: true, primary: true });
+  }
+  // ガイドから戻るときは、同じ本文と kind を再利用する。
+  while (true) {
+    const result = await dialog({ title, body, actions, cls: 'dialog--scroll geofail' });
+    if (result !== 'guide') return !!result;
+    await showGeoGuide(guideRoute, { kind, isPWA });
+  }
 }
 
 async function runCheckIn(view, status, btn) {
@@ -632,17 +739,28 @@ async function runCheckIn(view, status, btn) {
     await geoFailDialog('unsupported');
     return;
   }
-  if (!app.state.flags.spotHintShown) {
+  const { androidBrowser } = getGeoDevice();
+  const firstHint = !app.state.flags.spotHintShown;
+  let permissionPrompt = false;
+  if (!firstHint && androidBrowser === 'chrome') {
+    try {
+      permissionPrompt = (await navigator.permissions.query({ name: 'geolocation' })).state === 'prompt';
+    } catch (_) { /* 未対応・照会失敗なら、これまでどおり取得へ進む。 */ }
+  }
+  if (firstHint || permissionPrompt) {
+    const body = firstHint ? [
+      '現地チェックインの判定に現在地を使用します。',
+      '位置情報は保存・送信しません。判定した結果（訪問済み）だけを端末内に残します。',
+    ] : [];
+    if (androidBrowser === 'chrome') body.push(...geoPermissionHint());
     const ok = await dialog({
-      title: '現在地の確認について',
-      body: [
-        '現地チェックインの判定に現在地を使用します。',
-        '位置情報は保存・送信しません。判定した結果（訪問済み）だけを端末内に残します。',
-      ],
+      title: firstHint ? '現在地の確認について' : '位置情報の確認が出ます',
+      body,
+      cls: 'dialog--scroll geofail',
       actions: [{ label: 'やめる', value: false }, { label: '探す', value: true, primary: true }],
     });
     if (!ok) return;
-    commit((s) => { s.flags.spotHintShown = true; });
+    if (firstHint) commit((s) => { s.flags.spotHintShown = true; });
   }
 
   btn.disabled = true;

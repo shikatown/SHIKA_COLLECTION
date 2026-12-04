@@ -19,7 +19,9 @@ export function forgetFix() { fix = null; }
 export function supported() { return 'geolocation' in navigator; }
 
 /**
- * 最大約5秒間、複数回測位して最も精度の良いものを使う。
+ * 許可後に最大5.2秒間、複数回測位して最も精度の良いものを使う。
+ * 許可の確認を待つ時間は数えない。許可状態が不明なら最初の測位から数える。
+ * 計測を始められないまま60秒待った場合は時間切れにする。
  * @param {(msg:string)=>void} onProgress 進捗メッセージ
  */
 export function acquire(onProgress = () => {}) {
@@ -32,28 +34,65 @@ export function acquire(onProgress = () => {}) {
   return new Promise((resolve, reject) => {
     let best = null;
     let done = false;
+    let watchId = null;
+    let windowTimer = null;
+    let permissionStatus = null;
+    const WINDOW_MS = 5200;
+    const PROMPT_WAIT_MS = 60000;
     const limit = (app.config && app.config.gpsAccuracyLimit) || 120;
 
     const finish = (err) => {
       if (done) return;
       done = true;
       asking = false;
-      navigator.geolocation.clearWatch(watchId);
-      clearTimeout(timer);
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      clearTimeout(windowTimer);
+      clearTimeout(promptTimer);
+      if (permissionStatus) permissionStatus.removeEventListener('change', onPermissionChange);
       if (best) { fix = { ...best, at: Date.now() }; resolve({ ...fix }); }
       else reject(err || new Error('failed'));
     };
 
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const cand = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
-        if (!best || cand.acc < best.acc) best = cand;
-        if (best.acc <= Math.min(30, limit)) finish();   // 十分良ければ早期終了
-      },
-      (err) => { if (!best) finish(err); },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
-    );
-    const timer = setTimeout(() => finish(new Error('timeout')), 5200);
+    const startWindow = () => {
+      if (done || windowTimer !== null) return;
+      clearTimeout(promptTimer);
+      windowTimer = setTimeout(() => finish(new Error('timeout')), WINDOW_MS);
+    };
+    const onPermissionChange = () => {
+      if (permissionStatus.state === 'granted') startWindow();
+    };
+    const promptTimer = setTimeout(() => finish(new Error('timeout')), PROMPT_WAIT_MS);
+
+    const startWatching = () => {
+      if (done) return;
+      try {
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (done) return;
+            startWindow();
+            const cand = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+            if (!best || cand.acc < best.acc) best = cand;
+            if (best.acc <= Math.min(30, limit)) finish();   // 十分良ければ早期終了
+          },
+          (err) => { if (!best) finish(err); },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
+        );
+        if (done) navigator.geolocation.clearWatch(watchId);
+      } catch (err) { finish(err); }
+    };
+
+    // 照会できない端末でも測位は始め、最初の成功で計測の窓を開く。
+    const prepare = async () => {
+      try {
+        const status = await navigator.permissions.query({ name: 'geolocation' });
+        if (done) return;
+        if (status.state === 'granted') startWindow();
+        status.addEventListener('change', onPermissionChange);
+        permissionStatus = status;
+      } catch (_) { /* permissions API が無い・照会に失敗した場合は不明として扱う */ }
+      startWatching();
+    };
+    prepare();
   });
 }
 

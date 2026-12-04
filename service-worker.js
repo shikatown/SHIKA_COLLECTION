@@ -4,7 +4,7 @@
    ・画像・地図タイル         : キャッシュ優先（容量に上限あり）
    本体を更新したら APP_VERSION を上げること。 */
 
-const APP_VERSION = '1.55.1';
+const APP_VERSION = '1.56.0';
 const SHELL_CACHE = `shika-shell-${APP_VERSION}`;
 const DATA_CACHE = 'shika-data';
 const ASSET_CACHE = 'shika-assets';
@@ -37,6 +37,7 @@ const SHELL = [
   './js/card-link.js',
   './js/card-3d.js',
   './js/geo.js',
+  './js/geo-guide.js',
   './js/map.js',
   './js/offline.js',
   './js/settings.js',
@@ -59,6 +60,7 @@ const SHELL = [
   './assets/frames/thumb/logo.png',
   './assets/icons/coin-sm.png',
   './assets/icons/coin.png',
+  './assets/pwa/icon-192.png',
   './assets/icons/title-complete.png',
   './assets/icons/web/trivia-book.webp',
   './assets/video/home-poster.jpg',

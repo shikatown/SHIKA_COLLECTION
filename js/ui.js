@@ -18,12 +18,12 @@ export function toast(msg, ms = 2400) {
 }
 
 /* ===== ダイアログ ===== */
-export function dialog({ title, body, actions = [], dismissible = true }) {
+export function dialog({ title, body, actions = [], dismissible = true, cls = '' }) {
   return new Promise((resolve) => {
     const ov = document.getElementById('overlay');
     clear(ov);
     const close = (v) => { ov.hidden = true; clear(ov); resolve(v); };
-    const box = el('div', { class: 'dialog', attrs: { role: 'dialog', 'aria-modal': 'true' } });
+    const box = el('div', { class: `dialog${cls ? ` ${cls}` : ''}`, attrs: { role: 'dialog', 'aria-modal': 'true' } });
     if (title) box.append(el('h3', { text: title }));
     if (body) {
       for (const line of [].concat(body)) {
